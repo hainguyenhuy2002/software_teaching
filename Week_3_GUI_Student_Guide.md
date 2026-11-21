@@ -1,526 +1,176 @@
-# GUI choices, records and complete user workflows
+# Week 3 — Build a GUI that edits records
 
-The previous lecture introduced the ticket calculator: creating controls, responding to Calculate, checking the quantity and displaying a total. We will now develop that application by adding choices and controlling what happens when inputs change.
+In [Week 2](Week_2_GUI_Student_Guide.md), the ticket calculator read the current form, checked the quantity and displayed a total. This week, the form belongs to an equipment-loan register. The equipment coordinator can find a loan, correct its details and return to the list. A click on **Apply changes** now has a lasting effect on the records held by the running program.
 
-We will then use an equipment-loan register to work with several records, edit one record at a time and save or reopen the data. Finally, we will connect the screens, investigate faults and apply the same ideas to a workshop-booking interface. Each part builds on the previous one: **controls hold values, actions change records, and complete workflows keep the screen and data consistent**. A workflow is a connected sequence of actions, such as adding a loan, editing it, saving the file and reopening it.
+Start with a common situation. Mai and Ava both borrowed a Camera. When the coordinator selects one of those loans to edit, the program needs to find the right record even if the order of the rows changes. We will follow one loan from the list into the form, through validation, and back to the list. Then we will follow the same data into a file and open it again.
 
-## Part 2 — Working with records and files
+## 1. Read the list and the edit form
 
-The calculator holds values for one quote. A register must keep several complete sets of values and let the user choose which one to change. We will keep the same rule that the screen must match the data, while extending it to selection, editing and saved files. Therefore, we extend the control connections into a record-based application. 
+Imagine that Noah has already borrowed two microphones. The coordinator needs to change his quantity to three. They first find his row in the **loan list**. When they click **Edit selected**, the **loan details** form opens with his current values filled in. The heading **Editing L102** shows which loan they are working on throughout the edit.
 
-### 2.1 Display records and identify the selected record
+```text
+Loan list                           Loan details
+---------------------------------   ---------------------------------
+ID     Item    Borrower  Quantity   Editing L102
+L101   Camera  Mai       1           Item           [Mic          v]
+L102   Mic     Noah      2           Borrower       [Noah           ]
+L103   Camera  Ava       1           Quantity (1–5) [2              ]
+                                     [ ] Returned
+[New loan] [Edit selected]           [Apply changes] [Back]
+[Open file] [Save file]              Feedback appears here
+```
 
-An equipment-loan register stores one **record** for each loan. A record groups related, named values called **fields**: the item, borrower and quantity are fields of one loan. The accepted records held by the running application form its **working collection**, also called its dataset. Accepted means the values have passed the application's checks and have been added to that collection.
+The mock-up puts the views side by side so you can compare them. In the application they share one window and appear one at a time. The list is designed for scanning across several loans. The form is designed for inspecting and changing one loan. For example, **Returned** appears in the form even though it has no column in the summary table. You can check its value by opening the record.
 
-The list screen helps you locate a loan; the detail area shows the fields belonging to the selected loan. The working collection holds the record, and the displayed row gives the user a way to find and select it.
-
-Use these sample loans throughout the worked examples:
-
-| Loan ID | Item | Borrower | Quantity | Due at | Returned |
-|---|---|---|---|---|---|
-| L101 | Camera | Mai | 1 | 2027-03-18 15:30 | No |
-| L102 | Mic | Noah | 2 | 2027-03-19 09:00 | No |
-| L103 | Camera | Ava | 1 | 2027-03-18 11:00 | Yes |
-
-Two records can have the same item name. The two Camera rows belong to separate loans. Each loan therefore needs a **unique ID**, an identifying value assigned to exactly one record in the collection. The ID is **stable**: it stays with that loan when you edit its borrower or move its displayed row. Keep a **mapping**, meaning a connection between each displayed row and its record ID, so selecting the row can locate the right data.
-
-![A Listbox showing one line per loan beside a Treeview showing loan fields in separate columns.](gui_02_svg/07-record-controls.svg)
-
-*Figure 7. A Treeview makes several fields easier to compare. A Listbox is suitable when one short label is enough.*
-
-A **Listbox** displays a sequence of items, usually one text label per line. A **Treeview** can display each record across labelled columns. Here we use a table-style Treeview with one row per loan. A scrollbar should allow access to records outside the visible area. [Record display controls][tree]
-
-Choose summary columns that help users locate and compare loans. Put additional fields in the details view, where the form has space to show each value clearly.
-
-The register uses the small **catalogue** below: a list of permitted equipment and its fixed properties. Selecting an item supplies its category and mass, which appear as read-only information in the form. For example, choosing Mic fills the category with A and the mass with 0.35 kg.
-
-| Item choice | Category code | Mass per item |
+| Information or task | Design choice | How it helps the coordinator |
 |---|---|---|
-| Camera | V — Visual | 0.80 kg |
-| Mic | A — Audio | 0.35 kg |
-| Tripod | V — Visual | 1.20 kg |
+| Find Noah's loan among other loans | A table with ID, item, borrower and quantity columns | The coordinator can scan a column for the value they know, then read across its row. |
+| Identify the loan while editing | A heading such as **Editing L102** | The coordinator can check the target after the list has been hidden. |
+| Choose an item from the equipment catalogue | A selection-only dropdown containing Camera, Mic and Tripod | Everyone chooses from the same item names, so the list uses consistent labels. |
+| Enter a borrower and quantity | Text fields labelled **Borrower** and **Quantity (1–5)** | The labels remain visible while typing. The quantity label tells the coordinator the range before submission. |
+| Mark the equipment as returned | A checkbox | One click switches the independent Returned value between true and false. |
+| Correct invalid input | Written feedback near the form | The coordinator can see the rule and the entered value together while making a correction. |
 
-Each field has a **data type**, meaning the kind of value it represents. Quantity is an integer because it counts whole items; mass uses floating point because it can include a fractional value such as 0.35. Returned is Boolean because it has two possible meanings, true and false. The type describes the information, while the control describes how the user supplies or sees it.
+Run the [worked example](#run-the-worked-example). On the list, find L102 and predict the values that will appear in the form. Open it and check your prediction. Click **Back** without making an edit and check which row is selected when you return. Try activating **Edit selected** before choosing a row on a fresh launch. The button becomes available when the coordinator has a target.
 
-| Field | Example | Data type and rule | GUI representation |
+## 2. Use the selected ID to find the record
+
+A **record** groups the values that belong to one loan. Each named value is a **field**. The record for L102 includes the item Mic, the borrower Noah, quantity 2 and a Returned value of false. In memory, the application holds these loan records in a dictionary. A loan ID is the key that lets the program retrieve its record.
+
+The table is a view built from those records. Each visible row displays selected fields. The program still has access to the full record when the coordinator opens the form. This is how the form can show Returned even though the table only shows ID, item, borrower and quantity.
+
+### Follow a row when its position changes
+
+**Unique** means that each ID refers to one loan in the register. **Stable** means that the loan keeps that ID when its details or display position change. An item name cannot serve this purpose because both L101 and L103 are Camera loans. A display position also changes when the list is reordered.
+
+![L102 moves from the second row to the first row while its ID and loan details stay the same.](gui_02_svg/08-stable-identity.svg)
+
+Suppose L102 starts in the second row and now appears first. Noah's borrower name and quantity still belong to L102. The Edit callback should read **L102** from the selected row, find the record with that key, and fill the form from that record. If it used the row's position to look up a separate list that was still in its original order, it could open a different loan.
+
+In the Python example, the table is a Tkinter **Treeview**. Each row has an internal identifier called an `iid`. When the program builds the table, it uses the loan ID as the row's `iid` and also shows that ID in the first column. The first column helps the user recognise the record. The internal identifier lets the program retrieve it. Because the table uses single selection, Edit expects one selected ID or an empty selection. It checks for a selection before reading an ID.
+
+**Try it on paper.** Write the rows in this order, L103, L102, L101. If the coordinator selects the first row, write down the row position, loan ID and borrower separately. Then move L103 to the bottom and answer the same question for that loan. Explain which of the three values the program should use as its lookup key.
+
+## 3. Validate a draft before changing the record
+
+Open L102. The quantity field starts at **2** because that is the value in the record. Type **9**. The form now shows 9, and the record in memory still contains 2. The **draft** is the set of values currently in the form, waiting for the coordinator to apply them.
+
+![The form rejects draft quantity 9 and keeps the record at 2. After correction, Apply updates L102 to 3.](gui_02_svg/09-draft-and-apply.svg)
+
+### Follow the Apply button through both outcomes
+
+1. **Read the draft and its target.** The callback reads the current controls. It already knows the target is L102 because it captured the selected ID when the form opened.
+2. **Check the whole draft.** Quantity arrives from the text field as text. The value `9` can be converted to an integer, so it passes the type check. It fails the range check because the register accepts 1 to 5.
+3. **Respond to the result.** When a check fails, the form shows a specific message and stays open. The coordinator can correct the entered value. Once every check passes, the program updates the record for L102, refreshes the list and selects L102 again.
+
+Run that sequence. After 9 is rejected, leave it in the form long enough to read the message. Change it to **3** and click **Apply changes** again. Now the list shows 3 on the L102 row. The other two loans still have quantity 1, and there are still three records. This confirms that the action edited one existing record.
+
+### Match the feedback to the check that failed
+
+| Field or example | What the program checks | Effect on the form |
+|---|---|---|
+| An empty borrower name or one made of spaces | **Existence.** After trimming surrounding spaces, there must be some text. | The message asks for the borrower's name. |
+| A blank quantity | **Existence.** There must be a value before conversion. | The message asks for a quantity. |
+| Quantity entered as `two` or `3.5` | **Type.** The field must convert to an integer. | The message asks for a whole number. |
+| Quantity entered as `9` | **Range.** The converted number must be between 1 and 5 inclusive. | The message gives the permitted range. |
+| An item selection | The item must belong to the catalogue. A dropdown helps the user select a listed item, and the program checks the value before accepting the record. | The message gives the available choices if the value is missing or invalid. |
+
+These checks answer whether the values meet the register's rules. A borrower name with text passes the existence check. The coordinator would need to compare it with an authoritative source, such as a signed loan slip, to check that it names the correct person.
+
+### Decide what Back should do
+
+If you open L102 and immediately click **Back**, the form has no changes to discard, so it can return directly to the list. If you type a different borrower and then click Back, you have a changed draft. The confirmation gives you the chance to keep editing or discard your changes.
+
+To tell those situations apart, the program takes a copy of the original form values when it opens the record. It compares the current draft with that copy when Back is clicked. This works even if you type a different name and then restore the original. When you return to the list, the selection identifies the active loan and keyboard focus returns to the table so you can continue navigating with the keyboard.
+
+## 4. Test the edit and work back from a symptom
+
+A test starts with a known state, an action and an expected result. For this register, the result includes both what the form does and which loan the list shows afterwards. Write the **expected result** from the requirements before you run the test. Record the **actual result** from what you observe. If the outcomes differ, keep the actual result in your notes so the problem can be reproduced.
+
+The fourth row groups possible test inputs. In your own test table, give each input its own row so you can tell which check passed or failed. Start from the sample loans when a test needs L102 to have quantity 2.
+
+| Starting point and action | Expected result | Actual result |
+|---|---|---|
+| L102 starts at 2. Enter `9` and click Apply. Then use Back and confirm discard. | Apply shows the range message and leaves 9 in the form. After discard, the list selects L102 and still shows 2. | |
+| L102 starts at 2. Open it, enter `3` and click Apply. | L102 shows 3 and is selected. L101 and L103 still show 1. There are three loans. | |
+| Open L102, change the borrower, then click Back and choose to keep editing. | The form stays open with the entered borrower. When you later discard the edit, L102 still belongs to Noah. | |
+| Try `1`, `5`, `0`, `6`, `two` and a blank quantity in separate trials. | The valid lower and upper boundaries are 1 and 5. Just outside them, 0 and 6 are rejected. `two` fails the type check and a blank fails the existence check. | |
+
+### Diagnose an edit to the wrong loan
+
+Imagine a faulty version of the program. You select L102, enter 3 and click Apply, but the list shows that **L101** now has quantity 3. This is a **logic error**. A valid value reached the wrong record. Start by finding where the ID changed. A breakpoint pauses the program so you can inspect a value, and a temporary print statement can record it while the callback runs.
+
+| Point to inspect | Expected in this test | What a difference would tell you |
+|---|---|---|
+| Edit reads the selected row. | The selected ID is L102. | Check how the table connects a visible row to its internal ID. |
+| The form opens. | The edit target is L102 and the borrower is Noah. | Check the lookup and which ID was kept as the edit target. |
+| Apply writes the accepted record. | The update uses ID L102 and quantity 3. | If the two earlier IDs were correct, check the key passed to the record update. |
+| The list is refreshed. | L102 displays 3 and L101 displays 1. | If the stored values are correct, check which records supply the displayed rows. |
+
+After making a correction, rerun the same sequence first. Then edit a different loan and repeat a rejected edit. That gives evidence that the fix works for the original failure and that related behaviour still works.
+
+## 5. Add a loan and follow the data into a file
+
+Once the edit works, reuse the detail form to create a loan. **New loan** opens an empty draft and starts the Returned checkbox unchecked. **Add loan** checks the same rules as Apply. When the draft passes validation, the program allocates an unused ID and inserts one new record. The sample register already has L101, L102 and L103, so the first new loan is L104. The program checks available IDs against its current records, including any loans it has opened from a file.
+
+An edit updates an existing ID and keeps the record count the same. An add creates a new ID and increases the count by one. The change to the count is a useful part of both test results.
+
+### Know what Apply and Save each update
+
+![Apply changes updates records in memory. Save copies those records to disk. Open loads checked records into memory.](gui_02_svg/10-working-and-saved-data.svg)
+
+Imagine a file already contains L102 with quantity 2. You open it and edit the loan to quantity 3. Follow the value through these actions.
+
+| Action | Draft and list | Saved file |
+|---|---|---|
+| Type 3 in the edit form. | The draft shows 3. The record in memory still contains 2. | Still contains 2. |
+| Click **Apply changes**. | The record and table now show 3. The application says there are unsaved changes. | Still contains 2. |
+| Successfully **Save file** to the same file. | The record and table still show 3. The application confirms the save. | Now contains 3. |
+| Restart the program and **Open file**. | After Open succeeds, the restored list shows 3. | Still contains 3. |
+
+The file is CSV because each loan has the same set of fields. The header names the columns and each following row stores one loan. The writer saves the records held in memory. When the reader opens a file, it interprets the text in the quantity column as an integer and the text in Returned as a Boolean. The record then behaves like one created through the form.
+
+### Check an opened file before replacing the list
+
+A file can contain a valid first row and an invalid later row. If the application replaced the data as it read each line, a later error could leave an incomplete list on screen. The reader builds a separate collection first. It checks the header, each row's values and the uniqueness of every ID. Only a file that passes all those checks can replace the records in memory.
+
+Cancelling the file picker keeps the current list. An invalid file produces a message and leaves the previous records visible so the coordinator can choose again. When a valid file is ready to replace unsaved work, the program asks the coordinator whether to discard those changes. This makes the decision visible at the point where the data would change.
+
+**Try a save and reload.**
+
+1. Start with the three sample loans. Add a Tripod loan for Linh with quantity 2 and check that L104 appears once.
+2. Edit L102 to quantity 3. Save the four records as a new CSV file.
+3. Restart and open that file. Check the four IDs, L102's quantity of 3, and L104's item and borrower.
+4. Make a separate copy of the CSV. In that copy, change L104's ID to L102, leaving the original L102 row in place. Try to open the copy. Check that an error is shown and that the four valid loans remain on screen.
+
+## 6. Transfer the workflow to workshop bookings
+
+A school coordinator wants a register for two workshops, **Robotics** and **Digital Art**. The list currently has the bookings below. Each booking needs a stable ID, a student name, a workshop and a whole number of places from 1 to 5 inclusive.
+
+| Booking ID | Student | Workshop | Places |
 |---|---|---|---|
-| Loan ID | `L102` | String; unique and unchanged during edits. | Read-only label. Generated for a new accepted loan. |
-| Item | `Mic` | String; must be a catalogue item. | Selection-only dropdown. |
-| Borrower | `Noah` | String; must contain non-space text. | Text field. |
-| Quantity | `2` | Integer; 1–5 inclusive. | Text field, converted and checked when submitted. |
-| Due at | `2027-03-19 09:00` | Date/time; must be a real date and time in the stated format. | Labelled date/time field. |
-| Category code | `A` | Character; one of A or V. | Read-only value supplied by the item choice. |
-| Mass per item | `0.35` | Floating point; positive catalogue value, measured in kilograms. | Read-only value labelled with its unit. |
-| Returned | `False` | Boolean; true or false. | Checkbox. New loans start unreturned. |
+| B201 | Linh | Robotics | 3 |
+| B202 | Ava | Digital Art | 1 |
 
-A character is one character, such as `A`. A string can contain several, such as `Mic`. Python represents both using `str`; a character field also needs a one-character rule.
+1. **Design the two views.** Sketch the list and the form that opens for B201. Mark where the ID appears, how the coordinator chooses a workshop and where they see an error if they enter 0 places.
+2. **Specify what Apply does.** Describe how the application finds B201 and which rules it checks. Show what should happen when the draft contains 0, then when the coordinator corrects it to 4. Include the effect on B202.
+3. **Test the design.** Write expected results for both edits. If you adapt the Python example, run your tests and record actual results. In either case, explain how the coordinator could still open B201 after B202 moves above it.
+4. **Justify one choice.** Pick one feature visible in your mock-up and explain how it helps the coordinator. For example, a selection-only Workshop dropdown presents the two permitted names at the point of entry, making it easier to choose a valid value.
 
-The due value has date/time meaning. February 2027 has 28 days, so `2027-02-30 09:00` fails the calendar check. The program checks both the written format and the actual date. When saving it to a text file, the program writes a formatted date/time string. When loading it, the file function must check the real date and time and convert it to the representation used by the application.
+### Connect the work to VCE assessments
 
-An **array** provides another way to organise data. An array organises values by numbered positions. A one-dimensional array needs one position to locate a value; a two-dimensional array needs a row and a column. A record groups named fields about one thing. Each field has the type that fits its meaning.
+For **Unit 3 Outcome 1**, use the equipment-loan mock-up as a supplied design. It gives you behaviour to implement and test, including what happens after a valid edit and what the user sees after rejection. For **Unit 3 Outcome 2**, use the workshop sketch to practise explaining a design decision. State the feature and link it to what the user needs to do on that screen. [VCAA Applied Computing Study Design](https://vcaacorporateprod.prod.acquia-sites.com/sites/default/files/2026-06/2025AppliedComputingStudyDesign.docx)
 
-```text
-ONE RECORD — one loan, several named fields
-L102: item=Mic, borrower=Noah, quantity=2, returned=False
+For written practice, **2025 Section C Question 8** asks you to justify a user experience characteristic from each of two interface sketches. Use a visible detail from the relevant sketch and explain its effect. **Question 11** uses pseudocode and a testing table. First identify the validation technique, then derive the expected result for each case from the given inputs and rules. [Question 8](https://vcaacorporateprod.prod.acquia-sites.com/sites/default/files/2025-12/2025-AppliedComp-SoftwareDev.pdf#page=24) · [Question 11](https://vcaacorporateprod.prod.acquia-sites.com/sites/default/files/2025-12/2025-AppliedComp-SoftwareDev.pdf#page=28)
 
-ONE-DIMENSIONAL ARRAY — values addressed by one position
-quantities: [1] [2] [1]
-position:    0   1   2
+## Run the worked example
 
-TWO-DIMENSIONAL ARRAY — values addressed by row and column
-                 column 0   column 1
-row 0                1          2
-row 1                3          4
-```
+Download [equipment_loan_gui.py](equipment_loan_gui.py) and run `python equipment_loan_gui.py` on a computer with Tkinter. If needed, run `python -m tkinter` to check your installation.
 
-The diagram shows how to locate a value in each structure: use a field name for a record, one position for a one-dimensional array, and a row plus column for a two-dimensional array. A GUI table can display values from any of these arrangements. Inspect the code that supplies its rows to identify the underlying data structure. Python lists support collections containing records or values of several types.
+Run the edit once before opening the source. When you are ready to trace the code, start with `edit_selected`, then read `apply_changes` and `validate_loan` in that order. Come back to the reader and writer when you reach the file exercise.
 
-Now connect the record structure to selection. **Refreshing** a table means updating or rebuilding its displayed rows from the working collection. A row's position can change during that process or when the records are shown in a different order. Its loan ID must continue to refer to the same loan.
+### Optional bridge from the ticket calculator
 
-![L102 moves to a different visible position while retaining the same link to its stored Mic loan record.](gui_02_svg/08-stable-identity.svg)
+The [extended ticket calculator](ticket_choices_gui.py) gives another example of deciding which event should change which value. The **Standard** and **Member** radio buttons represent one shared choice. The **Session** dropdown offers Morning or Afternoon. Both selections are read when Calculate produces a quote.
 
-*Figure 8. Position tells you where the row appears. The ID tells you which record it represents.*
-
-Suppose the second visible row is L102. After a display refresh, L102 becomes the first row. Reading the selected ID L102 lets Edit locate Noah's Mic loan in either display order.
-
-Use this selection path:
-
-```text
-Selected visible row
-        |
-        v
-Read its stable ID: L102
-        |
-        v
-Find the stored record whose ID is L102
-        |
-        v
-Fill the detail fields from that record
-```
-
-Treeview can use the record ID as its internal item identifier, called an **`iid`**. The following insertion assigns L102 as the row's internal ID. The selection call then retrieves the IDs selected in the table.
-
-```python
-loan_table.insert("", "end", iid="L102", values=("Mic", "Noah", 2))
-selected_ids = loan_table.selection()
-if selected_ids:
-    selected_id = selected_ids[0]
-```
-
-Configure the table for one selected row in this application. `selection()` returns a collection of selected IDs. The `if selected_ids` check allows the handler to read the first ID when that collection contains a selection. An empty collection gives the handler a reason to request a selection. [Treeview identifiers and selection][ttk]
-
-Set the internal `iid` when inserting the row, and include the ID in the displayed columns when it should be visible. These settings give the row its program identifier and its on-screen label.
-
-Use the loan ID as the lookup **key**, the value used to find the intended record. The two Camera loans share an item name and have their own loan IDs. Their IDs give the lookup a precise target.
-
-| Situation | Required response |
-|---|---|
-| Selection empty | Show Edit selected in its disabled state. Its handler requests a selection when called with an empty selection. |
-| One valid selection | Store the selected ID and display that record's values. |
-| Table refresh | Restore selection by ID if that record still exists. |
-| Open replaces the entire dataset | Clear the old selection and detail display as the newly loaded collection becomes active. |
-
-For a Listbox, keep a matching list of record IDs in the **same order as the displayed labels**. Its selected position is used to read the corresponding ID from that list. Rebuild both together when the displayed order changes.
-
-Try this with the three sample loans: select L102 and show its details, then change the display order and select L102 again. Check that it still opens Noah's Mic loan. The row's ID provides the connection to its record through each display refresh. You should also be able to explain why the list screen can show fewer fields than the complete stored record.
-
-### 2.2 Add and edit records through a separate draft
-
-Once selection finds the correct record, we need a safe way to change it. A **draft** is a separate set of values currently being entered or edited. For example, opening L102 copies its accepted quantity 2 into the quantity field. Typing 9 changes the draft field, while the accepted record must remain at 2 until a valid edit is applied.
-
-The form also needs to know its **mode**: whether it is adding a new loan or editing an existing one. Add mode waits for a newly generated ID. Edit mode keeps the ID of the record being changed, such as L102. The fields serve the current mode: Add accepts a new record, and Apply changes updates the fixed edit target.
-
-Connect this to the calculator's input-change response. There, changing an input removed a derived quote. Here, changing a draft must leave the accepted record alone. An automatic response, such as filling the category and mass after an item choice, updates the draft display. Add loan or Apply changes accepts the draft after validation. The event response follows the purpose of each action in this form.
-
-![A draft is checked before it becomes an accepted record; an invalid quantity leaves the stored record unchanged.](gui_02_svg/09-draft-and-apply.svg)
-
-*Figure 9. Validation produces accepted values for the working records and displayed table.*
-
-New loan opens an empty draft whose ID will be assigned on acceptance. Choose an item, enter a borrower, quantity and due time, and leave Returned unchecked for a new loan. Category and mass follow the item choice.
-
-Use **Add loan** to submit this draft. Use **Save file** when you are ready to write the accepted collection to disk.
-
-| Step | What the GUI or processing does | What must remain true |
-|---|---|---|
-| Start New loan. | Show an empty draft and default Returned to false. | Existing records remain unchanged. |
-| Enter values. | Update draft fields and show category and mass for the chosen item. | The values remain in the draft until submission. |
-| Activate Add loan. | Read and check all required values. | A complete, valid draft is ready for acceptance. A draft needing correction stays in the form. |
-| Accept a valid draft. | Obtain a new unused ID and add one complete record. | The new ID is unique, including after loading a file. |
-| Refresh the list. | Show and select the new ID. Report `Loan L104 added. Unsaved changes.` | The display matches the working collection. |
-
-An **ID generator** is a function that chooses a unique identifying value for a new record. It uses the existing IDs to find an available value. With L101, L102 and L103 already present, the next value in our example is L104. The generator must check the current collection, including records loaded from a file, before accepting the new ID.
-
-Enter Tripod, borrower Linh, quantity `2`, due at `2027-03-20 12:00`, Returned false. The category is V and mass per item is 1.20 kg. Add loan accepts the draft as L104.
-
-After success:
-
-- The working collection has four loans, including L104.
-- The table includes L104 and selects it.
-- The accepted record stores quantity as integer 2 and Returned as Boolean false.
-- The file keeps its previous saved contents until Save file succeeds.
-
-As a separate rejection test, start again with the original three loans and enter quantity `0`. Show `Enter a quantity from 1 to 5.` near the form, keep the entered draft for correction and leave the collection at three loans. The correction message stays visible beside the draft so the user can adjust the quantity and submit it again.
-
-After a successful Add loan, display the accepted record and finish Add mode. A repeated activation then keeps that accepted record displayed. New loan starts a fresh draft for the next addition.
-
-The form's mode controls this action. Enable Add loan during Add mode, and have its handler confirm that a new draft is ready for submission.
-
-Editing starts with a selected ID. Copy that record's values into a draft and keep its ID fixed for the duration of the edit.
-
-```text
-Select L102 -> open an edit draft for L102
-                   |
-                   v
-         Draft quantity: 9 or 3
-                   |
-                   v
-             Apply changes
-                   |
-          +--------+---------+
-          |                  |
-       Invalid              Valid
-          |                  |
- Keep stored L102       Update stored L102
- unchanged              Refresh row L102
- Keep draft for         Keep ID L102 selected
- correction             Mark file unsaved
-```
-
-Use **Apply changes** to accept an edit. It writes the accepted field values to the record identified by the fixed edit target.
-
-For the worked example, start with Noah's accepted quantity at 2. Enter `9` in the draft and activate Apply changes. Show the range instruction. The working record and table must still show 2, while the draft retains 9 for correction. All the draft checks finish before any field is copied into the accepted record.
-
-Now correct the draft to `3` and apply it. Both the working record L102 and its table row must show 3. L101 and L103 keep their original field values. This edit keeps the original collection at three loans.
-
-Now consider a selection change during an edit. You are editing L102, type a different borrower name, and then select L101 in the table. If the table and edit area are visible together, the program must resolve the current draft before loading another record. Offer these choices:
-
-| Choice | Result |
-|---|---|
-| Keep editing | Keep the current draft and its target ID; restore that row's selection. |
-| Discard edits | Drop the draft, then load the newly selected record. Accepted records are unchanged. |
-
-Keep the draft connected to its target ID through selection changes. Part 3 arranges the list and detail form in their own views. The same rule still applies: an edit belongs to one fixed record ID until it is applied or discarded.
-
-Use code names that show each role, such as `selected_loan_id`, `draft_quantity` and `refresh_loan_table`. Use internal comments to explain a reason or a decision, for example: “Keep the edit target ID while the table is refreshed.” This tells the reader why the ID is retained through the refresh.
-
-Check both the stored record and its visible row after each Add or Edit action. Check the reported ID and field values against the intended edit. Repeat Apply with the same values: the record count, accepted values and saved/unsaved status should all stay the same.
-
-### 2.3 Save, reopen and preserve valid records
-
-Applying a valid draft updates the running application's working collection. That collection is held in memory while the program runs. To keep the work after closing the program, write a copy to a file. The draft, working records, table display and saved file therefore have different roles, even when they show similar values.
-
-![Draft fields, accepted working records, the table display and the saved file, with Apply, refresh, Save and Open connecting the appropriate copies.](gui_02_svg/10-working-and-saved-data.svg)
-
-*Figure 10. Follow the draft into the working collection, then follow Save into the file.*
-
-A status such as `Unsaved changes` means the accepted working collection has changed since its last successful save or load. The draft remains available for correction until Add loan or Apply changes accepts it. For example, typing quantity 3 creates a changed draft; Apply changes accepts 3 into the collection; Save file writes that accepted 3 to storage.
-
-A **file path** identifies the location and name of a file. The current file path is the location associated with the last successful Open or Save. The first successful save gives a new collection its associated file path. A **dialog** is a small secondary window that asks for a choice, such as which file to open. Dismissing a file dialog leaves the main register open.
-
-The GUI calls file-handling functions to do the reading and writing. For this register, use the following **contract**, meaning the agreement about their inputs and results:
-
-| Function | Information it receives | Result the GUI can rely on |
-|---|---|---|
-| Reader | The chosen file path. | A complete, checked collection on success, or a message identifying the reading or validation error. The GUI decides when to make the returned collection active. |
-| Writer | The chosen file path and accepted working records. | Confirmation of a successful write, or a message identifying the writing error. |
-
-This division lets the GUI manage choices and feedback while the file functions handle the file contents. The callback must still decide whether to keep the current work, display an error or accept the returned records.
-
-Use a save dialog to choose a filename. The file-writing function receives the chosen path and the accepted records.
-
-| Outcome | Required screen and data behaviour |
-|---|---|
-| User cancels the save dialog | Keep the application open. Keep working data, current file path and unsaved state. Return control to the register with its existing status. |
-| Writing succeeds | Keep the records; update the current path; mark accepted data saved; show `Saved 3 loans to loans.csv.` when three were written. |
-| Writing fails | Keep working records and the previous file path; retain the current saved/unsaved status. Report that saving failed and allow another location or retry. |
-
-The dialog supplies a file location. The writer then attempts to store the records there. Its success result is the signal to update saved feedback. When opening a file, the reader checks its contents against the agreed format and field rules.
-
-An unfinished draft should be applied or discarded before a file action. In the two-view version, keep Open file and Save file on the list view so this distinction stays visible.
-
-Open means **replace the current collection with the file's valid records** in this exercise. The returned records become the new working collection. Read into a **temporary collection**, a separate candidate set used for checking, so the current working records remain untouched until the new set passes.
-
-![The Open workflow reads and validates into temporary data, then either replaces the working collection or retains it unchanged on failure.](gui_02_svg/11-open-safely.svg)
-
-*Figure 11. The current collection stays available while the reader checks a candidate file.*
-
-Follow this order:
-
-1. If the working collection has unsaved changes, offer Save file, Discard changes or Cancel. Stop the Open request if Cancel is chosen or a requested save is cancelled or fails. Discard changes permits replacement once a valid new file is ready. Keep the current collection available throughout reading and checking.
-2. Ask for the file path. If the dialog is cancelled, return to the current working collection.
-3. Ask the reader to load into a **temporary collection**. Check the header, field values and unique IDs there.
-4. If reading or checking fails, show a useful error. Keep the current collection, table, selection and file path.
-5. If the whole file is valid, replace the working collection in one step. Refresh the table, clear the previous selection and detail display, update the file path, and mark the loaded data saved.
-
-Keep the current table visible while the reader checks the candidate records. Refresh it from the new working collection after the whole file passes validation.
-
-A cancelled filename dialog normally returns empty text for the path. Check for a missing path before calling the file-reading or file-writing function. Native dialogs may look different on different systems; the required cancellation behaviour remains the same. [Python file dialogs][dialogs]
-
-The file also needs a defined format. **CSV** means **comma-separated values**. Each row below describes one loan, and the first row is a **header** naming the fields. Commas separate the fields; every loan uses the same structure.
-
-```csv
-loan_id,item,borrower,quantity,due_at,category_code,mass_kg,returned
-L101,Camera,Mai,1,2027-03-18 15:30,V,0.80,false
-L102,Mic,Noah,2,2027-03-19 09:00,A,0.35,false
-L103,Camera,Ava,1,2027-03-18 11:00,V,0.80,true
-```
-
-Reading CSV normally supplies strings. The reader converts quantity to integer, mass to floating point and due time to the chosen date/time representation. Convert each allowed Boolean spelling explicitly: `"true"` becomes Boolean true, and `"false"` becomes Boolean false. This preserves the meaning of Returned during loading.
-
-Use a CSV library to handle separators and quoted fields. A separator is also called a **delimiter**; here it is the comma. A borrower such as `Nguyen, Mai` needs quotation marks around the field so the comma remains part of the name. The CSV reader uses the quotation marks to keep that whole name in one borrower field. [Python CSV handling][csv]
-
-Before accepting an imported file, check that:
-
-- The required header and fields are present.
-- Every ID is non-empty and unique within the imported collection.
-- Quantity, date/time and Returned values obey the agreed rules.
-- The item belongs to the catalogue, and its category and mass match the catalogue values.
-
-Checking format and allowed values is **validation**. Comparing a displayed borrower's name with the original approved loan request is **verification** of the source information. Verification checks that the name agrees with the person identified in the source request.
-
-CSV works well here because each loan has the same flat set of fields. To understand the choice, compare it with **XML**, or **Extensible Markup Language**. XML uses named tags to mark **elements**, which are pieces of structured information. Elements can contain other elements. The same loan could be written like this:
-
-```xml
-<loan id="L102">
-  <borrower>Noah</borrower>
-  <item name="Mic" category="A" mass_kg="0.35" />
-  <quantity>2</quantity>
-  <due_at>2027-03-19 09:00</due_at>
-  <returned>false</returned>
-</loan>
-```
-
-The outer `loan` element contains the borrower, item, quantity, due time and returned elements. The `id="L102"` text is an **attribute**: a named value written inside an element's opening tag. The item element also has attributes for its name, category and mass. These labels tell the reader what the values describe.
-
-A larger design could put several item elements inside one loan. That is a **one-to-many relationship**: one loan contains several item details. CSV would need a different agreed arrangement to express it, such as repeated loan IDs across item rows or separate related files. That would be a different file structure from our current CSV, which requires one unique loan ID per row. XML describes that nesting through its element structure.
-
-Our current register has one item type per loan, so its flat, repeated structure fits CSV well. Use the CSV reader and writer to implement the register's file actions.
-
-A **round trip** means writing the working records to a file, reading them back and checking that their meanings are preserved.
-
-| Test | Action | Expected result |
-|---|---|---|
-| Save and reload | Save the three sample loans, close the application, reopen it and open the file. | Same three IDs and field values. L103 is still returned; quantities are numbers. |
-| Edited round trip | Change L102 quantity to 3, Apply, Save file, restart and Open. | L102 is still 3. Other loans keep their original field values. |
-| Comma in a name | Save and reload a borrower named `Nguyen, Mai`. | One borrower field contains the full name. Each value returns to its correct field. |
-| Cancel Save/Open | Cancel each dialog before choosing a path. | Current working data and status are retained. |
-| Invalid import | Try a file with duplicate L102 IDs or quantity `nine`. | Clear error; the current valid collection and display remain intact. |
-| Save failure | Use a test writer configured to report a write error. | Working data and saved/unsaved status are retained, with a message explaining the write error. |
-
-## Part 3 — Connecting views and checking complete workflows
-
-The register can now display, add, edit and save records. We will make those actions easier to follow by separating the list from the edit form. We will then test complete sequences to check that each action passes the expected values to the next stage.
-
-### 3.1 Organise the views and preserve work during navigation
-
-A **view** is one screen arrangement for a particular task. The list view locates records and manages files. The detail view creates or edits one draft. Changing views changes the controls you see; both views continue to use the same working collection.
-
-![List and detail views in one window, with a selected ID passed into editing and the accepted records shared between views.](gui_02_svg/12-two-views.svg)
-
-*Figure 12. The views are drawn side by side for comparison; the running application shows one at a time. The table still shows accepted quantity 2 while the draft contains 3.*
-
-| View | Show and allow | State to keep |
-|---|---|---|
-| Loan list | Summary rows; New loan; Edit selected; Open file; Save file; current filename and saved/unsaved status. | Working records and selected ID. |
-| Loan details | Loan ID or “New loan”; editable fields; read-only category/mass; Add loan or Apply changes; Back; nearby feedback. | A draft, its mode and its fixed target ID when editing. |
-
-Use one main window containing two frames. A **frame** is a container grouping controls, such as all the fields and buttons belonging to the detail form. Show the required frame while keeping the shared records outside either view's temporary fields. The existing **event loop**, which waits for actions and runs their callbacks, continues running when you change frames. Navigation uses those existing frames and the running event loop.
-
-With both frames placed in the same container area, Tkinter's `lift()` can bring one to the front. The navigation callback loads the appropriate record, prepares the fields and focus, and brings the frame to the front. [Tkinter widget stacking][layout]
-
-Edit selected reads the selected ID, loads an edit draft and displays details. Successful Apply changes updates that record and returns to the list with the same ID selected. Successful Add loan returns with the new ID selected.
-
-Back means return to the list. If nothing was changed, do so immediately. If the draft differs from the accepted record, ask whether to keep editing or discard the draft. Discarding must leave the accepted record unchanged.
-
-After loading an existing record into the fields, keep a copy of those values as the draft's starting set. When Back is requested, compare the current draft with that starting set. A borrower field that started as Noah and still contains Noah is unchanged; Noah changed to Mai is an edit. The starting set gives the program a precise reference for deciding whether the draft has changed.
-
-| Leaving action | Changes that need a decision | Choices and effect |
-|---|---|---|
-| Back from changed details | Changes in the current draft. | Keep editing, or Discard edits and return. |
-| Open file from the list | Accepted records changed since the last successful save. | Save file, Discard changes, or Cancel the Open request. |
-| Close the application | Unapplied draft, then any unsaved accepted records. | Keep editing to stop closing, or Discard edits to drop the draft. Then offer Save file, Discard changes or Cancel if accepted records are unsaved. |
-
-If Save file is chosen before Open or Close, a successful save allows the requested action to continue. Cancelling the save dialog or encountering a write error returns the user to the current work and finishes that request. A later Open or Close click begins a fresh request.
-
-Discarding accepted changes before Open means permitting replacement when a valid new file is ready. Keep the old collection until then; cancelling Open or rejecting its file returns to that collection.
-
-Before changing the layout, draw a **mock-up**: a picture of the screen you intend to build. Add **annotations**, short notes explaining the actions, data and feedback associated with the drawing. For these two views, your notes should identify:
-
-- Which controls supply input and which values are read-only.
-- Which action changes a working record and which writes a file.
-- The destination of New loan, Edit selected and Back.
-- The initial selection, disabled controls and where feedback appears.
-- What happens to a changed draft when the user leaves.
-
-For example, beside Edit selected, write: “Enabled after a loan is selected. Opens that loan's draft.” Beside Save file, write: “Writes the accepted working collection to the chosen file.” These notes can be checked against the working application.
-
-![A narrow and wide detail form showing fixed labels, expanding fields, readable feedback and actions that remain visible.](gui_02_svg/13-layout-and-focus.svg)
-
-*Figure 13. Extra width should help the working area. Labels stay beside their fields and the action buttons remain visible.*
-
-Group the file/action buttons, record table, detail fields and feedback in suitable frames. A row of related action buttons is often called a **toolbar**. Inside a frame, a **grid** arranges controls in rows and columns. **Padding** is the space around controls; it keeps a field or button from touching its neighbours.
-
-Keep labels aligned and give extra width to the fields and table. For example, making the window wider should give a long borrower name more room, while keeping the label beside the field. The `sticky` setting controls where a widget sits inside its grid cell and whether it stretches towards the cell's edges. Row and column **weights** decide how extra space is shared between cells. Give the field's column a share of the extra width so the field can stretch into it.
-
-When a frame contains its own grid, the layout is **nested**: one arrangement sits inside another. The inner field, its frame and the window's grid must all allow the intended growth. Assign space through each container so extra window width reaches the inner fields. [Grid resizing][grid]
-
-Keep field labels visible: placeholder text disappears when typing starts. Label units and formats, such as `Mass per item (kg)` and `Due at (YYYY-MM-DD HH:MM)`. Use a text message to explain a failed check; use colour alongside the written instruction to draw attention to the relevant field.
-
-On New loan, request focus for the first editable input. On Edit selected, focus the first field you need to change. Tab and Shift+Tab should move through the editable controls and actions in a useful order. Returning to the list should restore its selected record and move focus to the table.
-
-Selection identifies the active record. Focus identifies the control receiving keyboard input. Check both when returning to the list: the row highlight should identify the accepted record, and the next arrow-key action should operate on the table.
-
-### 3.2 Test a full workflow and investigate where it fails
-
-A full workflow follows the values through several connected actions. After Add updates the collection and its table, Save should write that current collection. The sequence below checks the data passed between those actions.
-
-![An add-edit-save-restart-open workflow with checks of both working records and the displayed table.](gui_02_svg/14-complete-workflow.svg)
-
-*Figure 14. Restart the application, open the saved file and inspect the records restored from storage.*
-
-Start with a fresh copy of the three sample loans. Add L104 with Tripod, Linh, quantity 2 and due time `2027-03-20 12:00`. The catalogue gives V and 1.20 kg; Returned is false. Then edit L102 quantity from 2 to 3.
-
-| Checkpoint | Expected working records | Expected GUI/file state |
-|---|---|---|
-| Before Add | L101, L102, L103. | Three rows. |
-| After Add | Four IDs, including L104 with quantity 2. | Four rows; L104 selected; unsaved indicator. |
-| After editing L102 | Four records; only L102's quantity changes to 3. | L102 selected and showing 3; still unsaved. |
-| After Save file succeeds | Same four records. | Current filename shown; saved indicator. |
-| After restart and Open | Same four IDs and all field meanings recovered from the file. | Four rows; previous selection cleared; data marked saved. |
-
-Write expected results before execution. Record actual values separately. Record specific values such as `L102 quantity=3; row quantity=3; four records; L101 unchanged`.
-
-| Sequence | Expected outcome |
-|---|---|
-| Edit L102 quantity to 9; Apply changes. | Error shown; accepted L102 and its row remain unchanged; draft retains 9. |
-| Start editing L102; change borrower; Back; Keep editing. | Same changed draft and target ID remain visible. |
-| Repeat and choose Discard edits. | Return to the list; accepted borrower is unchanged; L102 remains selected. |
-| Make an accepted edit; request Open; choose Save file; cancel its save dialog. | Control returns to the list with the accepted edit marked unsaved. |
-| From four valid records, open a malformed file. | Error; all four old records, their display and current path remain intact. |
-| Apply a valid edit twice using the same values. | The record count and accepted values stay the same. |
-| Complete Add and immediately activate the same action again. | The record count stays at its value after the successful Add. |
-
-If a test fails, record the exact action sequence that caused it. Include the selected ID, entered values and last completed action so another developer can repeat the sequence.
-
-Follow the callback from its starting values through record lookup, validation, update and display refresh. Each stage gives you a specific checkpoint to inspect.
-
-Suppose a test starts with L102 selected and ends with L101's quantity changed to 3. Follow the selected ID through the callback to locate the cause:
-
-![Breakpoint checkpoints trace selected ID, record lookup, accepted edit and refreshed row to locate an identity mismatch.](gui_02_svg/15-callback-investigation.svg)
-
-*Figure 15. Stop where an important value crosses from one stage to another.*
-
-| Checkpoint | Inspect | Expected value for this test |
-|---|---|---|
-| Edit selected begins | Selected internal ID. | `L102` |
-| Record lookup finishes | Target record ID and borrower. | `L102`, Noah. |
-| Apply changes begins | Fixed edit target and draft quantity. | `L102`, text `"3"`. |
-| Validation finishes | Converted quantity and target ID. | Integer `3`, `L102`. |
-| Working data updated | L102 and L101. | L102 quantity 3; L101 quantity 1. |
-| Table refreshed | Updated row ID and visible quantity. | L102 shows 3. |
-
-A **debugger** is a tool that lets you pause a running program and inspect its values. A **breakpoint** marks an instruction where the debugger should pause. **Stepping** then runs the next instruction while you watch what changes. Use these tools to find the first checkpoint that differs from the expected trace. A later wrong screen value can be caused by an earlier wrong ID.
-
-**Diagnostic output** is temporary information written to help you inspect the running program. It can record the same checkpoints in a console or log, for example: `Edit target=L102; raw quantity='3'; accepted quantity=3`. Label the selected ID, draft text and converted number so you can identify each value in the trace. Inspecting these messages helps you compare what actually happened with your expected trace. Remove temporary output when the fault is understood.
-
-For an input trace, remember that the callback can run while another action writes fields. If simply opening an edit form marks it changed, inspect the field-loading stage and draft-change comparison before changing the Back button.
-
-After correcting the faulty connection, rerun the exact failed sequence and the related passing tests: another selected record, invalid quantity, repeated Apply, and return to the list. This is a **regression check**: it confirms that previously working behaviour still produces its expected results after the correction.
-
-The next step is to classify what went wrong so you can repair the cause. A **syntax error** occurs when Python identifies a problem in the code's grammar, such as a missing colon. A **runtime error** occurs while instructions are being executed. A **logic error** produces behaviour that breaks a required rule during execution.
-
-An **exception** is an error reported by Python during execution. Its name, such as `TypeError`, helps identify the kind of failure. Inspect error information, stored values and the visible result together to locate faults such as an incorrect record update.
-
-| Fault | Concrete example | What it tells you to inspect |
-|---|---|---|
-| Syntax error | A callback definition is missing its colon, causing Python to report a syntax error. | The reported syntax location before trying GUI actions. |
-| Logic error | Apply changes updates L101 while L102 was selected; the program keeps running. | ID mapping, edit target and the record update. |
-| Runtime type mismatch | An instruction attempts `"3" + 2`, combining a string and integer; Python raises `TypeError`. | The value's type and conversion boundary. |
-| Runtime index out of range | Code reads the first position of an empty Listbox selection and raises `IndexError`. | The check for an empty selection; Python sequence access can raise `IndexError`. |
-| Runtime divide by zero | An average calculation divides by the number of loans when that number is zero. | The zero-record path before division; Python raises `ZeroDivisionError`. |
-| Failed value conversion | Converting `"nine"` to an integer raises `ValueError`. | The attempted conversion and the message asking for a whole number. |
-| Numeric overflow in a bounded representation | An unsigned 8-bit field has capacity for values 0–255. Storing 256 exceeds that capacity. | The capacity of the chosen numeric representation. |
-
-In that overflow example, **8-bit** means eight binary digits, each holding 0 or 1. Together they allow 256 different patterns. **Unsigned** means the representation is used for zero and positive integers, giving values 0–255. The value 256 therefore needs more capacity than that field provides.
-
-Python integers can grow beyond fixed 8-bit limits, subject to available resources. A normal Python integer therefore holds 256 directly. In our quantity field, entering 6 triggers the **range-rule check**, which asks for a value from 1 to 5. [Python exception types][exceptions] [Python integer representation][types]
-
-Explain a repair through its cause and corrected behaviour. For example, using the selected record ID during lookup directs the edit to L102 and makes its row show the accepted quantity. Validation messages guide the user's corrections, and diagnostic traces help you investigate faults in the program.
-
-### 3.3 Apply the ideas to a new booking interface
-
-We will now apply the same GUI principles to a **school workshop booking register** with two views. Use the rules and mock-up below to make your own interface. Use a stable ID, separate draft values, validation before acceptance and a display refreshed from accepted records for this application.
-
-In the booking form, Student name identifies the participant, Workshop records the chosen activity, and Places holds the number of places requested. Session records Morning or Afternoon. Use your knowledge of text fields, dropdowns and radio groups to connect each field to its value and required checks.
-
-![A workshop-booking list and a separate booking form with workshop, session and places inputs.](gui_02_svg/16-independent-booking.svg)
-
-*Figure 16. The context and fields change; stable identity, draft checking, navigation and file actions still apply.*
-
-| Field | Rule and starting value | Control |
-|---|---|---|
-| Booking ID | Unique string, generated when a new booking is accepted; fixed on edit. | Read-only label. |
-| Student name | Required non-space text; initially empty for New booking. | Text field. |
-| Workshop | Robotics or Digital Art; initially empty. | Selection-only dropdown. |
-| Session | Morning or Afternoon; initially Morning. | Radio-button group. |
-| Places | Integer 1–5 inclusive; initially empty. | Text field. |
-
-For this application, the places rule is simply 1–5 for each booking. The register stores the booking ID, student, workshop, session and places.
-
-Use this starting file data:
-
-| Booking ID | Student | Workshop | Session | Places |
-|---|---|---|---|---|
-| B201 | Linh | Robotics | Morning | 3 |
-| B202 | Ava | Digital Art | Afternoon | 1 |
-
-The list view shows ID, student, workshop and places, plus New booking, Edit selected, Open file and Save file. The detail view also shows the session and contains the draft, Add booking or Apply changes, Back and feedback. Keep file actions on the list view.
-
-| Action | Required processing | Required final display |
-|---|---|---|
-| Add booking | Read the draft; validate every field; obtain an unused ID; add one accepted record. | Return to the list with the new booking selected; mark data unsaved. |
-| Edit booking | Find the selected ID; load a separate draft; validate; update that same ID. | Return with that ID selected and revised fields visible, keeping the current record count. |
-
-On rejection, keep the draft for correction and preserve the accepted records. Back with changes offers Keep editing or Discard edits. A complete, valid file is ready to replace the working collection through Open. Cancelling a dialog returns to the current work.
-
-Connect your booking reader and writer to Open file and Save file using the file-function contracts from Part 2. Use the booking fields shown above as their file structure. The reader must check the workshop, session and places rules before returning accepted data; the GUI then handles replacement, table refresh and feedback.
-
-Follow B201 through a complete edit before testing the other cases. Selecting its row identifies B201 and loads Linh's values into a draft. Changing places from 3 to 4 leaves the accepted record at 3 while you are still typing. Apply changes checks the draft, updates B201 and returns to a list showing 4. Save file then writes the accepted 4 to storage. Reopening the file is the final check that the accepted edit was preserved.
-
-Use these specific cases to check your implementation:
-
-1. Add a Robotics, Morning booking for student Sam with 2 places. Using the next unused number after B201 and B202 gives B203. Check that exactly one new row appears.
-2. Edit B201 places from 3 to 4. Check B202 and B203 are unchanged.
-3. Enter 0 places during an edit. Check that rejection preserves the accepted booking and leaves the draft available.
-4. Start an edit and use Back with both Keep editing and Discard edits. Check selection and stored values each time.
-5. Save, restart and Open. Check that B201 still has 4 places and all three IDs remain.
-6. Cancel a file dialog and try a malformed file. Check that valid current records are retained.
-
-When explaining your result, follow one action from the screen to the data and back: **input or selection → draft and target ID → validation → accepted record → refreshed view**. Add the file-reading or file-writing stage when Open or Save is requested. You should be able to identify the exact stage at which an invalid value, a cancelled action or a wrong ID stops the intended workflow.
-
-**Technical references**
-
-The worked applications and behaviour rules in this guide are teaching examples. The technical references below explain the underlying Tkinter and Python mechanisms.
-
-- [TkDocs — basic controls and linked values][widgets]
-- [TkDocs — StringVar reading, writing and notifications][stringvar]
-- [Python — Combobox and Treeview options and operations][ttk]
-- [TkDocs — Treeview record display and identifiers][tree]
-- [TkDocs — grid layout and resizing][grid]
-- [TkDocs — window and sibling-widget stacking][layout]
-- [Python — native file dialogs and cancellation][dialogs]
-- [Python — CSV reading, writing and field conversion][csv]
-- [Python — exception types][exceptions]
-- [Python — built-in numeric types][types]
-
-[widgets]: https://tkdocs.com/tutorial/widgets.html
-[stringvar]: https://tkdocs.com/pyref/stringvar.html
-[combobox]: https://docs.python.org/3/library/tkinter.ttk.html#combobox
-[ttk]: https://docs.python.org/3/library/tkinter.ttk.html
-[tree]: https://tkdocs.com/tutorial/tree.html
-[grid]: https://tkdocs.com/tutorial/grid.html
-[layout]: https://tkdocs.com/tutorial/windows.html
-[dialogs]: https://docs.python.org/3/library/dialog.html
-[csv]: https://docs.python.org/3/library/csv.html
-[exceptions]: https://docs.python.org/3/library/exceptions.html
-[types]: https://docs.python.org/3/library/stdtypes.html#numeric-types-int-float-complex
+Calculate a quote for two standard tickets. Then choose Member without recalculating. The quote clears because it described the earlier selection. Calculate again to get the member total, then try **Clear** to restore the form's starting values. Compare the two applications. The calculator clears an out-of-date result as soon as an input changes. The register retains the accepted record while the user edits a draft, and updates that record after Apply succeeds.
