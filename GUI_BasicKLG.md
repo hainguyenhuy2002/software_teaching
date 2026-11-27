@@ -1,4 +1,4 @@
-# Week 2 — Understanding graphical user interfaces
+# Understanding graphical user interfaces
 
 ## Class Document
 
